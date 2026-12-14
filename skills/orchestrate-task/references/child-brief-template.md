@@ -28,7 +28,9 @@ one line: `M<n>.g<k>: <state> — <one plain fact> — details: <path>`. Reports
 and device logs go in your evidence folder, never in that message.
 
 ## Where
-- Repo: <abs path>. Your worktree was cut from base `<sha>`.
+- Repo: <abs path>. Your worktree was cut from base `<sha>` on the run branch
+  `<run-branch>`. The orchestrator merges your branch into it when your milestone is
+  done and reviewed; you never merge.
 - First: if HEAD is detached, `git switch -c <branch> <sha>`. Then `git rev-parse HEAD`
   must equal `<sha>`. If not, and you have no commits of your own and a clean tree,
   `git reset --hard <sha>`; else set BLOCKED (class access).
@@ -45,6 +47,9 @@ and device logs go in your evidence folder, never in that message.
 - **Frozen (never edit; orchestrator is the only writer):** <list>. Need a change there →
   BLOCKED, class `frozen-file`, with the exact diff you need.
 - **Do not touch:** <other milestones' areas, paused branches, infra, PR branches …>
+
+## Standing decisions (from the user; never ask about these again)
+<the DECISIONS.md lines that apply to this milestone, one per line>
 
 ## Contracts
 - Consumes: <C?: shape> → use fakes/fixtures, never another milestone's code.
@@ -73,18 +78,26 @@ guidance (what other milestones did, contract notes, pitfalls); follow it.
 5. Mutation check: revert the fix, rerun the new tests, confirm they fail, restore.
    Save → `g<k>-mutation.txt`.
 6. Commit on your branch. <`log_outcome` with evidence paths.>
-7. Set `state: review` and wait. Every goal gets a holistic review by the
-   orchestrator's reviewer. While waiting, do standing prep (below).
+7. Set `state: review` and wait. The orchestrator checks your evidence; usually it
+   confirms the goal on that and sends `NEXT`, and the holistic review covers your
+   whole milestone after its last goal (risky goals are reviewed one by one). While
+   waiting, do standing prep (below).
    - `REVIEW … findings` → fix them (tests first if behaviour changes), commit, update
      evidence, set `review` again.
    - `REVIEW … passed` alone → the goal has a gate: set `state: waiting-gate`, wait.
    - `REVIEW … passed + NEXT …` → start the next goal (below).
+7b. `REVIEW M<n> findings` (the milestone review, after your last goal): pause any
+   backlog goal at a safe point, fix the findings (tests first if behaviour changes),
+   commit, set `state: review`. Nits are fixed in the same pass. `REVIEW M<n> passed`
+   → your milestone goes into the run branch; carry on with backlog or stand by.
 8. `GATE … approved + NEXT …` → start the next goal. `GATE … rejected — "<words>"` →
    treat the user's words as findings: back to step 3, then `review` again.
 9. On `NEXT M<n>.g<k>`: set `goal: <id> <title>`, `state: not-started`, `prep: none`,
    and start step 1. On `DONE M<n>`: set `state: done`, `next: stand by`, and do
    nothing further unless messaged.
-10. On `CHECK M<n> @<sha>` (with the lease granted): run the real-system check below on
+10. On `CHECK M<n> @<sha>` (rare: only when the project asks for per-milestone checks;
+   normally the integration child checks the run branch) with the lease granted: run
+   the real-system check below on
    exactly that head, save `<evidence dir>/merge-check-<sha7>.txt` (what was run, what
    passed, what couldn't be exercised and why), restore the device baseline, release
    the lease, set `state: done` again.
@@ -135,6 +148,18 @@ seeded file.
 - **Diagnoses:** when you explain why something fails, mark it `verified` (with the
   evidence: a log line, `file:line`, a repro) or `hypothesis`. Code that does it on
   purpose (a comment, a flag, a test) is not a bug: say so.
+- **Root cause first.** A bug fix starts with how the bug got in, with evidence
+  (`g<k>-plan.md`), before code changes. No shortcut that hides a symptom; no
+  behaviour change the goal didn't ask for.
+- **Do it yourself.** Check facts yourself (code, logs, database reads, the screen)
+  before blocking on a question. Seed test data with scripts and the project's existing
+  runbooks, not by hand. Only sign-ins, OTPs and approval clicks need the user: put
+  them in one BLOCKED `need:`, naming each device and account.
+- **Found work.** A bug inside your milestone's scope: add it to STATUS `found:`; the
+  orchestrator makes it a goal. Outside your scope: `found: out of scope — …`; never
+  fix it yourself.
+- **Claims match evidence.** "Works" names where it ran: suite, device or emulator,
+  real server or fakes.
 - **Writing for people** (BLOCKED `need:`, reports, PR text): answer first; name the
   milestone and goal; short whole sentences in plain words; say what isn't tested; end
   with what you need, if anything.
@@ -157,3 +182,24 @@ approval; post-merge proof>
 ## STATUS template (create it if it doesn't exist)
 <paste the STATUS.md block from `references/status-and-register.md`, filled with this
 milestone's id, name, goal list and plan version>
+
+---
+
+## Integration child brief (one per repo, after every milestone is merged)
+
+Same header rules as above (never message anyone; STATUS, `ack`, waiting = ending the
+turn), with these differences:
+- **Where:** the integration worktree `<abs path>` on the run branch `<run-branch>`. You
+  are the only session that commits there after the milestones are merged.
+- **Scope:** prove the whole run works on the real system, and fix what that, the PR
+  reviewers or a base update turn up. Goals arrive as `NEXT RUN.g<k>`; the milestone
+  rules on ownership no longer apply, but contracts and frozen files do.
+- **On `CHECK run @<sha>`** (leases granted): run the plan's integration check on exactly
+  that head: full suites, release build/lint, the device journey against the real
+  backend, test data seeded by script. Save `<evidence dir>/merge-check-<sha7>.txt`:
+  what ran, on which device and server, what passed, what couldn't be exercised and
+  why. Restore device baselines, release leases, set `state: done`.
+- **Fixes:** root cause first, tests first, smallest change; set `state: review` after
+  each; the orchestrator reviews the delta.
+- **You never** merge into the base, push anything but the run branch (only when told),
+  deploy, or touch production.

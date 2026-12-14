@@ -28,6 +28,18 @@ where the two disagree in text meant for the user, these win.
     how to answer. Otherwise end; no summary of the summary.
 11. **The user's language.** Mirror it, mixed languages included. Code, commands, paths and
     error text stay exactly as they are.
+12. **Explain for a non-expert.** Assume the reader is new to the area the problem sits
+    in (backend, devops, build tooling, a vendor's console). Say what the thing is in
+    one plain sentence and give one concrete example from this run. For a flow or a
+    before/after, a small text diagram beats a paragraph.
+13. **Decisions carry their cost.** Every option says what it is good for, what it
+    costs or risks, and roughly how long it takes. Say what happens if the user says
+    nothing, and which milestones wait meanwhile.
+14. **Findings end in a conclusion.** A review, test or investigation result ends with
+    one plain line: what it means for the run and what happens next. The user should
+    never have to ask "so what is the conclusion?".
+15. **Point at the file.** When the user should open something (a screenshot, a
+    report), give its full path or link.
 
 Before sending, read it as someone who just arrived: do they know what this is about,
 what was decided, and what to do next?

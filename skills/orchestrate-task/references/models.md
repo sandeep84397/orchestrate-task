@@ -8,9 +8,9 @@ discovers what is available at setup and records its choices in `<run>/RUN.md`.
 | Role | Does | Suggest from |
 |---|---|---|
 | `plan` | Designs the milestone plan (Phase 1). Read-only. | The most capable model available, highest effort. |
-| `review` | Holistic review at every goal completion. Read-only. | A top-tier model, high effort. Different from `work` when possible: an independent second opinion. |
+| `review` | Contract review at planning; holistic review per milestone (or per goal, by `review cadence`); integration review before the base merge. Read-only. | A top-tier model, high effort. Different from `work` when possible: an independent second opinion. |
 | `work` | The milestone children who write code and tests. | The platform's main coding model, medium-to-high effort. |
-| `principal` | Approves layering and the test list before code (persona agent if the project has one). | A top-tier model, or the persona agent's own model. |
+| `principal` | Approves layering and the test list before code (persona agent if the project has one). | The persona agent on the `review` model unless the project prefers otherwise: under milestone cadence this approval is the per-goal architecture check. |
 
 ## Discovery (at setup, and on `models refresh`)
 1. Follow the active adapter's "Model discovery" section.
@@ -62,6 +62,8 @@ available (probed): <platform:model (tier) list> · rejected: <model — reason>
 
 heartbeat: <interval> via <mechanism> · id: <loop/automation/scheduler id, if any>
 chat: normal | quiet | verbose · digest_every: 30m | <interval> | off
+review cadence: milestone | goal   (default milestone; `[high-risk]`/`[irreversible]` goals always per goal)
+run branch: <repo alias>: <name> (per repo) · cleanup: card | auto
 child autonomy: <what children may run without asking — cli-fallback only>
 confirmed CLI flags: <cli-fallback only>
 changes:

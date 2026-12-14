@@ -1,9 +1,11 @@
-# Goal completion review (every goal, holistic)
+# Holistic review (per milestone by default, or per goal)
 
-Every goal gets this review when the child sets `state: review`, code goals and non-code
-goals alike, with RUN.md's `review` role: op `subagent` in the background, or a
+Used for the milestone review (RUN.md `review cadence: milestone`, the default: once,
+when the milestone's last goal is done), for every goal under `review cadence: goal`,
+and for `[high-risk]` / `[irreversible]` goals under either cadence. Code goals and
+non-code goals alike, reviewed with RUN.md's `review` role: op `subagent` in the background, or a
 read-only CLI run on another platform (`references/models.md`). Start it only after
-the evidence files check out (pull-loop decision table). A goal can't be confirmed done without `REVIEW … passed` bound to its head SHA.
+the evidence files check out (pull-loop decision table). Nothing it covers is confirmed done without `REVIEW … passed` bound to its head SHA.
 
 **Holistic** means the reviewer judges the goal against the whole run, not just the
 diff: does this goal move the milestone toward its done-definition, without breaking a
@@ -24,10 +26,13 @@ Milestone done-definition: <from the brief>
 - This goal's diff: `git -C <worktree> diff <previous confirmed goal sha>..<head>`
   (first goal: the milestone base). Milestone context: `git diff --stat <base>..<head>`.
   Files another milestone changed (arrived via `MERGE-BASE`) are not this goal's.
+- Scope: <goal M<n>.g<k> | milestone M<n>, all goals — diff `<milestone base sha>..<head>`>
 - Round <r>: <first review | re-review — previous findings below; review
   `git diff <last reviewed sha>..<head>` and whether those findings are fixed | fresh
   full review — you have not seen earlier rounds; review the whole goal diff | merge
-  review — the whole milestone diff `origin/<base>..<head>`, as if seeing it first>
+  review — the whole milestone diff `<milestone base sha>..<head>`, as if seeing it first |
+  integration review — the run branch `origin/<base>..<head>`, contract seams C1… on both
+  sides and the milestone reviews' `for the orchestrator:` notes>
 - Marks: <[irreversible] [high-risk] | none> · background cost line: <from PLAN | none>
 - Evidence: <evidence dir>/g<k>-red.txt, -green.txt, -mutation.txt (+ others)
 
@@ -62,6 +67,7 @@ Milestone done-definition: <from the brief>
 ## Report (≤400 words)
 `verdict: passed | findings`
 Findings: numbered, severity (blocker / should-fix / nit), `file:line`, concrete fix.
-Only blockers and should-fixes stop the goal; nits ride along.
+Only blockers and should-fixes stop the goal; nits are fixed in the same round and
+never cause another round on their own. Wording-only fixes need no re-review.
 `for the orchestrator:` cross-milestone or integration notes, and guidance for the
 next goal (goes into `NEXT`, not to the child as a finding).

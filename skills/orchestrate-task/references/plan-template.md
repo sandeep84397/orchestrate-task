@@ -52,9 +52,12 @@ Testability:
 | rule | user state | can still do | gap? |
 |---|---|---|---|
 
-## 4. Merge order and integration
-- Merge: <order>; later milestones `git merge` the new base + rerun suite.
-- Integration (after merges, never first proof): <suite, release build, device journey, smoke>.
+## 4. Run branch, merge order and integration
+- Run branch: `<run-branch>` cut from `<base>` @ `<sha>` (one per repo).
+- Milestones → run branch, no ask: <order>. Milestones that build on another's merge: <M? after M? | none>.
+- Integration on the run branch (after all milestones, never first proof): <suites, release build, device journey on the real system, test data by script>.
+- Run branch → <base>: one approval; external PR reviewers: <names | none>; what the base merge triggers: <CI/deploy trigger | nothing>.
+- Estimate: <longest milestone> + integration ≈ <days> (milestones in parallel).
 
 ## 5. Questions for the user (ordered: unblocks most, soonest)
 1. <question>? Recommend: <answer>. Unblocks: <M?>.
@@ -73,7 +76,10 @@ Testability:
       branches and without an undeployed backend.
 - [ ] Leases have an order; deploy and merge steps are gated.
 - [ ] All SHAs, branches and ownership paths verified; `file:line` claims sampled; and marked VERIFIED or ASSUMED.
-- [ ] Questions ordered by work unblocked, each with a recommendation.
+- [ ] Questions ordered by work unblocked, each with a recommendation; none of them
+      already answered by DECISIONS.md; all asked at plan approval.
+- [ ] Contracts and ownership reviewed by the `review` role before the user sees the plan.
+- [ ] Each milestone has an estimate; the run's estimate assumes parallel milestones.
 - [ ] Every contract with an existing producer cites a real sample, or is ASSUMED with
       a capture goal.
 - [ ] Product-rule walkthrough done; every gap is an open question.

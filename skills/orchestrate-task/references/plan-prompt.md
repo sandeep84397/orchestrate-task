@@ -15,6 +15,9 @@ sessions. Read-only: do not edit, run builds, deploy, or open PRs.
 <repo path · remote branch · SHA> (one per line)
 Known dirty/paused worktrees or branches touching this area: <list or none>
 
+## Standing decisions
+<DECISIONS.md lines>
+
 ## Project constraints
 <paste the relevant project config: test commands, devices + lease rules, deploy
 rules, frozen-by-default hotspots, review model, personas>
@@ -29,7 +32,9 @@ Rules the plan must satisfy:
    - Shared hotspots (build files, navigation graph, shared strings/resources, DB
      schema/migrations, DI root, API spec, deploy/infra config, CI) are FROZEN; the
      orchestrator is the single writer. List them.
-   - Merges and deploys are executed by the orchestrator after user approval.
+   - One run branch is cut from the base; every milestone branches from it and is
+     merged back into it by the orchestrator (no user approval needed). The run branch
+     goes into the base, and anything deploys, only after user approval.
    - Every interaction between milestones is a numbered frozen contract (C1…):
      endpoint shape, symbol signatures (additive-only), schema versions. State it
      precisely enough to write a fake against.
@@ -67,7 +72,15 @@ Rules the plan must satisfy:
     files (polish, known bugs, should-fixes). They run only when the milestone's main
     goals are done and the user approved the backlog with the plan.
 11. List open questions for the user, ordered by how much work each answer unblocks,
-    each with a recommended answer and the milestones it unblocks.
+    each with a recommended answer and the milestones it unblocks. Ask everything now:
+    the user answers them all at plan approval, so nothing should need asking during
+    the work. Use the standing decisions below; never re-ask what they answer.
+11b. **Estimates.** Each milestone gets an estimate; the run's estimate assumes the
+    milestones run in parallel (the longest milestone plus the integration check),
+    never the sum.
+11c. **Test environment.** Name where the integration check runs (from the standing
+    decisions: e.g. production while there are no users) and the test data it needs,
+    seeded by script.
 12. Keep it tight: about 1,500 words. Tables over prose.
 
 ## PLAN template

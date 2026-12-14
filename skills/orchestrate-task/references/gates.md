@@ -69,39 +69,83 @@ dry run on prod, one for the real run). When the goal is confirmed done, queue t
 dry-run approval; its counts go on the real run's approval card. Where the script
 allows it, run a small batch first and check it.
 
-## 4. Merge readiness (before any merge card)
+## 4. Merge readiness
 
-Run these checks only for the milestone **next in merge order** (the plan's order,
-among milestones whose goals are done). The others wait as `goals-complete`; checking
-them now would be wasted, because each merge moves the base. Show a merge card only
-when all of these hold for the exact head `<sha>`:
+Two merges, two rules (`references/standing-rules.md` §2): a milestone goes into the
+run branch without a card; the run branch goes into the base with exactly one card.
+
+### 4a. Milestone → run branch (no card)
+
+Only for the milestone **next in merge order** (the plan's order, among milestones
+whose goals are done); the others wait as `goals-complete`. Merge when all hold for its
+exact head `<sha>`:
+
+1. **Reviews.** Every goal confirmed, plus the milestone review `passed @<head>`
+   (`review cadence: milestone`), or, with `review cadence: goal`, one merge review of
+   the whole milestone diff by a reviewer that saw none of the earlier rounds. Later
+   head changes need only a delta review; wording-only changes need none.
+2. **Own suite green** on that head (the milestone's full command, under a `heavy`
+   slot).
+3. **Merge cleanly.** In the integration worktree, `git merge --no-ff` the milestone
+   branch, then the milestone's focused tests on the merged result. A conflict or a red test → undo the merge
+   (`git merge --abort`, or reset the run branch to its recorded SHA, which only this
+   run writes), blocker class `merge-failed` for that milestone. Never force it.
+4. **Sections 1–3** are satisfied for anything this merge triggers (normally nothing:
+   the run branch deploys nowhere).
+
+Record `M<n> merged <sha> → <run-branch>` in REGISTER, Digest lane. The milestone goes
+`merged`; the next in merge order starts 4a.
+
+### 4b. Run branch → base (one card)
+
+When every milestone is merged into the run branch, show the merge card only when all
+of these hold for the run branch's exact head `<sha>`:
 
 1. **Contains the base.** `git fetch`, then
-   `git merge-base --is-ancestor origin/<base> <head>`. If not: `MERGE-BASE` to the
-   child; after it merges, CI, a review of the merge delta (not a second full merge
-   review) and the real-system check run again on the new head. Check once more right
-   before executing the merge; if the base moved after the yes, say so and re-check.
+   `git merge-base --is-ancestor origin/<base> <head>`. If not, the base is merged
+   into the run branch in the integration worktree (no ask: it is the run's own
+   branch); conflicts or reds go to the integration child as a goal; then 2–4 run
+   again on the new head. Check once more right before executing the merge; if the
+   base moved after the yes, say so and re-check.
 2. **CI green on that head.** No hosted CI → the card says "no CI".
-3. **Reviews.** Every goal `passed`, plus one **merge review**: the whole milestone
-   diff `origin/<base>..<head>` by a reviewer that saw none of the earlier rounds,
-   `passed @<head>`. Later head changes need only a delta review.
-4. **Real-system check:** this exact head exercised against the real backend or
-   system, not fakes. Required unless the project config's merge gate says
-   `real-system check: none — <reason>`. The orchestrator grants the lease and sends
-   `CHECK M<n> @<sha>`; the child runs it and saves `merge-check-<sha7>.txt`. Head
-   changed since → run it again. A path that can't be exercised → named on the card
-   with the reason.
-5. **Sections 1–3** are satisfied for anything this merge triggers.
+3. **Reviews.** Every milestone review passed, plus one **integration review** of the
+   seams: contracts C1… as implemented on both sides, and anything the milestone
+   reviews flagged `for the orchestrator`. External PR reviewers the project config
+   names (e.g. a code-review bot on the PR): every comment fixed or answered, and their
+   approval in. Later head changes need only a delta review.
+4. **Integration and real-system check:** the plan's integration check on this exact
+   head, run once, against the real backend or system, not fakes: suites, release
+   build, the device journey, data seeded by script. Required unless the project
+   config's merge gate says `real-system check: none — <reason>`. The orchestrator
+   starts the integration child (op `run branch`), grants it the leases and sends
+   `CHECK run @<sha>`; it runs the check and saves `merge-check-<sha7>.txt`. Head changed since → run it again. A path that can't be
+   exercised → named on the card with the reason.
+5. **Sections 1–3** are satisfied for anything this merge triggers (a deploy trigger on
+   the base is a §1 step: say so on the card).
+6. **Cleanup steps 1–3 done** (`references/standing-rules.md` §3): emulators stopped,
+   milestone worktrees removed, leases released. Fixes from here on (PR comments, a
+   moved base) are goals for the integration child, in the integration worktree.
 
-The card's `Proof:` line states each one:
-`head <sha7> · contains <base> @<sha7> · CI green · merge review passed · real-server test passed on this head`.
+The card names the target branch and states the evidence plainly:
+```
+✋ Merge run/checkout-v2 → main? All 4 milestones, 17 goals.
+Proof: head 3f9a2c1 · contains main @8d1e0b4 · CI green · reviews passed · PR comments resolved
+Tested: full app + backend suites · test emulator against the production server · checkout end to end
+After merge: the deploy trigger on main builds a no-traffic candidate; traffic is a separate step.
+I recommend: merge — nothing left open.
+Reply "ok" to merge, or "hold".
+```
+After the merge: record the SHA, confirm that the trigger the card named actually
+fired (build id, status), and say so in one line.
 
-**Merge-ready is treated like a blocker, without jumping the queue.** When 1–5 hold
-and only the user's yes is missing, the milestone becomes `merge-ready`:
-- it is named in the blocker banner (`· merge waiting: M2`) on every message until
-  merged, with an alert and reminders like a blocker;
+**Merge-ready is treated like a blocker, without jumping the queue.** When 1–6 hold
+and only the user's yes is missing, the run is `merge-ready`:
+- it is named in the blocker banner (`· merge waiting: run → main`) on every message
+  until merged, with an alert and reminders like a blocker;
 - its merge card goes to the top of `QUESTIONS.md`, behind any real blocker. It never
   parks the OPEN question; it is shown as soon as that one is answered.
-"hold" → milestone `on-hold`, the board shows `on hold by you`, no reminders; the card
-comes back when the user says so. Only one milestone is merge-ready at a time, because
-only the next in merge order is checked.
+"hold" → `on-hold`, the board shows `on hold by you`, no reminders; the card comes back
+when the user says so.
+
+A run with several repos has one run branch per repo and one card per repo, in the
+plan's merge order.
