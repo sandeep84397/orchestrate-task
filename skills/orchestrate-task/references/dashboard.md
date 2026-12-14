@@ -52,6 +52,10 @@ why: <reason for the recommendation>
 reply: Reply "ok" for A, or pick another option.
 evidence: milestones/M3/evidence/g4/
 ```
+The run's merge card (`references/gates.md` §4b) uses `kind: merge`,
+`milestone: run · <run-branch> → <base>`, and adds `fact: Tested | …` and
+`fact: After merge | …`. Milestones merge into the run branch without a card.
+
 A row with no card file still shows, as its question and recommendation with "ok" or
 a written answer.
 

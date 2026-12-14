@@ -17,7 +17,7 @@ Sort every event before writing anything to the chat.
 | **Digest** | Worth knowing, needs nothing from the user: goal confirmed, review passed, findings fixed, PR opened, real-server/device test passed, merge done, bug filed, child restarted. | `FEED.md`; the chat only inside a digest. |
 | **Silent** | Bookkeeping: sweep with no change, child working normally, review started, lease granted/released, `NEXT`/`GUIDE` sent. | `FEED.md` / `REGISTER.md` only. |
 
-**Always Now:** a blocker; a merge-ready milestone (queued first, behind blockers); live prod state that differs
+**Always Now:** a blocker; a merge-ready run (queued first, behind blockers); live prod state that differs
 from the record; a child stopped by a permission check; a third review round on one
 goal; a failed merge or integration check; a message a child hasn't acknowledged after
 the `events` check; a child claiming user approval (refused and reported).
@@ -61,7 +61,7 @@ folders.
 
 ```
 ⛔ Open blockers: 1 — M3 · #88 Payments · g4: the payment API returns a field the plan didn't expect (since 14:05) · others running: M1, M2
-9/22 goals · for you: 3 · blocked: M3 · shipped 1/5
+9/22 goals (41%) · for you: 3 · blocked: M3 · in run branch 1/5 · ETA ~1.5 days
 
 <ONE card>
 
@@ -71,12 +71,17 @@ Also: 2 more for you after this · 4 news (`digest`) · `status` for the board
 - Line 1 (banner) only while ≥1 blocker is open. Its format is fixed, the same as in
   `references/pull-loop.md`. Never write "Open blockers: none".
 - Line 2 (progress line), always one line. `for you` counts every OPEN or queued
-  question/approval, including the card shown. Full form on the board.
+  question/approval, including the card shown. ETA = the longest milestone's goals
+  left × its own average goal time from the ledger, plus the integration check; say
+  "unknown" until a goal has finished. Full form on the board.
 - One card. ≤10 lines. Plain words, the user's language (Hinglish fine).
 - `Also:` only when something is behind the card; each part only when non-zero.
 - The pending ask is always in the text: here it is the card's own reply line. Every
   message without the card in it (digest, `status`, fixed event lines) ends with
-  `⏳ Your turn: …`, so the ask never depends on a question box being visible.
+  `⏳ Your turn: …`, so the ask never depends on a question box being visible. With
+  nothing waiting on the user, the digest and `status` end with
+  `✅ Nothing waits on you — <n> milestones working, ETA ~<x>`, so the user never has
+  to ask "is anything blocked on me?".
 
 ## Cards
 
@@ -84,7 +89,11 @@ Every blocker and question card is also written to `cards/<id>.md`
 (`references/dashboard.md`), so the dashboard shows the same card. An answer can arrive
 from there (`ANSWERS.md`); it counts exactly like a reply in the chat.
 
-Shape: **decision as headline · why it matters · recommendation · how to answer.**
+Shape: **decision as headline · what it is, with a concrete example · why it matters ·
+options with effort · recommendation · how to answer.** Write it for someone who is
+not an expert in this area (backend, devops, build tooling): if the user could reply
+"samjha nahi", the card failed. A flow or a before/after is clearer as a 3–6 line text
+diagram. Decision cards may run to 14 lines; other cards stay ≤10.
 Every headline names where it comes from: milestone · ticket · plain name, and the goal
 when there is one: `M4 · #150 Profile tiles · g2`. Goal ids alone are `M4.g2`.
 
@@ -94,8 +103,10 @@ when there is one: `M4 · #150 Profile tiles · g2`. Goal ids alone are `M4.g2`.
 **Approval card** (gate, merge, deploy). A merge card is also an open blocker
 (`references/gates.md` §4):
 ```
-✋ Merge M2 · #41 Login retry? Retries failed logins with backoff.
-Proof: head 3f9a2c1 · contains main @8d1e0b4 · CI green · merge review passed · real-server test passed on this head
+✋ Merge run/login-retry → main? Retries failed logins with backoff (M1–M3).
+Proof: head 3f9a2c1 · contains main @8d1e0b4 · CI green · reviews passed
+Tested: app suite · test emulator against the real server · login retry end to end
+After merge: the main build starts; nothing deploys until you approve it.
 Risk: low — one known old bug, unrelated, filed as #57.
 I recommend: merge — nothing else depends on waiting.
 Reply "ok" to merge, or "hold".
@@ -104,25 +115,31 @@ A prod card adds `Now: <live state> → After: <target>` and how to undo it.
 
 **Question card** (the only format for asking; QUESTIONS.md stores the same fields):
 ```
-❓ Q4 · M3 + M4: Use branch `p0-base` as their base?
-Why it matters: both start from it; changing later means a merge. Unblocks: M3, M4.
-I recommend: yes — it already has the two API fixes both need.
-Reply "ok", or name another branch.
+❓ Q4 · M3 · #88 Payments: when a payment fails twice, block the order or keep retrying?
+What it is: the bank said "no" twice for one order. Example: card declined at 14:05
+and 14:06 — today the app would try again forever.
+A. Block after 2 tries, show "use another card" — simple; the user must act. ~2 h.
+B. Keep retrying every hour for a day — fewer lost orders; more bank calls. ~1 day.
+I recommend: A — no money moves twice, and it is what other apps do.
+If you say nothing: M3 waits; M1, M2, M4 keep working. Unblocks: M3.
+Reply "A", "B", or tell me another rule.
 ```
 
 ## Digest
 
 A short news block, never inside a card message:
 ```
-📰 Since 14:05
+📰 Since 14:05 · 9/22 goals (41%) · ETA ~1.5 days
 M2 · #41 Login retry
-  ✅ g3 passed on the real server
+  ✅ all goals done; merged into run/login-retry
 M1 · #38 Feed cache
-  ✅ g2 review passed
+  ✅ g2 passed on the test emulator, real server
   🐞 new bug #57: old drafts are never cleaned up
 +3 more in FEED.md
-⏳ Your turn: Merge M2 · #41 Login retry? — reply "ok" or "hold"
+⏳ Your turn: Q4 · M3 · #88 Payments: block or retry? — reply "A" or "B"
 ```
+- First line: the progress line in short (goals, %, ETA), so a digest also answers
+  "status?".
 - Grouped by milestone: one label line per milestone (milestone · ticket · plain
   name), its items under it. At most 4 items in all; the rest folded into `+n more`.
 - If a card is OPEN, the last line is the pending ask, so the card never scrolls out
@@ -142,7 +159,7 @@ beside the chat, open it there once at setup.
 
 | User types | Gets |
 |---|---|
-| `status` / `board` / `blockers` | The board in the chat: open blockers first, one row per milestone. |
+| `status` / `board` / `blockers` (also "status?", "kya status hai", "kitna time lagega", "kuch blocked hai?") | The board in the chat: open blockers first, one row per milestone with % and ETA, then what waits on the user (or "nothing"). |
 | `next` | The OPEN card again; if none is OPEN, the top of the queue becomes OPEN and is shown. Never skips a card. |
 | `digest` / `what's new` | News since the last digest. |
 | `details M<n>` | That milestone's last 10 FEED rows + current goal + STATUS `updated`. The one place SHAs and paths appear unasked. |
@@ -150,6 +167,7 @@ beside the chat, open it there once at setup.
 | `normal` | Default: cards, digest every `digest_every`, nothing else. |
 | `verbose` | Normal + one ticker line per Digest event (for debugging a run). |
 | `dashboard` | One line: the command that opens the run's local page (`references/dashboard.md`). |
+| `away` / `back` / `cleanup` | `references/standing-rules.md` §7 and §3. |
 
 The level is stored in RUN.md (`chat: quiet | normal | verbose`).
 

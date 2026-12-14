@@ -24,20 +24,22 @@ If the previous tick is still in progress, skip; the next trigger picks it up.
    oldest first, per `references/dashboard.md`, and log each `ANS-<n>`.
 1. **Sweep every child (cheap, two calls, every tick).**
    - Op `sweep` → for each registered child id: running or idle, last activity.
-   - `grep -H -E '^(goals|goal|state|prep|lease|updated|ack|BLOCKED M)' <every child's status path>`
+   - `grep -H -E '^(goals|goal|state|prep|lease|updated|ack|found|BLOCKED M)' <every child's status path>`
      → refresh **every** milestone row in REGISTER.md and the `acked` column of Messages.
    - Machine load (`uptime`, or the platform's equivalent) → REGISTER "Heavy slots and load".
 2. **Flag** a child only when something needs the orchestrator **and** it differs from
    that row's `acted` key (goal + state + block/lease id). Equal = already in hand; skip
-   unless its timeout below has passed. Milestones in `goals-complete`, `merge-asked`,
-   `merged`, `closed` are never flagged as idle, and neither is a child the user chose
+   unless its timeout below has passed. Milestones in `goals-complete`, `merged`,
+   `closed` are never flagged as idle, and neither is a child the user chose
    to pause. A new `BLOCKED` is always flagged.
    Flags: idle while active · stuck · plan-review requested · review requested ·
    review result ready · BLOCKED · lease requested · lease queue head due soon ·
    gate answer arrived · plan/goal-list mismatch · message unacked for 2 ticks
    while the child is idle ·
-   pending message for an idle child (cli-fallback) · next-in-merge-order milestone
-   with goals done (not `on-hold`).
+   pending message for an idle child (cli-fallback) · last goal done with no milestone
+   review started · milestone review passed and next in merge order · every milestone
+   merged (integration check due) · integration check finished · run ready for §4b
+   (not `on-hold`).
 3. **Handle every flagged child, one at a time**, idle/stuck first, then blocked,
    review, lease, gate. Finish one child's decision, message and register update
    before the next. Slow work (review agents) runs in the background — start it,
@@ -67,7 +69,7 @@ If the previous tick is still in progress, skip; the next trigger picks it up.
 | Child state | Orchestrator does |
 |---|---|
 | `plan-review` requested | Run the `principal` role on `<evidence dir>/g<k>-plan.md` (+ layering rules); reply `PLAN-REVIEW M<n>.g<k>: approved \| changes — …`. While goal k is in review, also run it on the child's prep note for g<k+1>, so `NEXT` can say "plan note approved". |
-| `review` requested | Check evidence files first (exist; red fails, green passes, mutation fails; commit on branch). Missing → message the gap, no review. Present → start the review (below), ledger `review: running`. |
+| `review` requested | Check evidence files first (exist; red fails, green passes, mutation fails; commit on branch; plan note approved). Missing → message the gap, no review. Present → `review cadence: milestone` and the goal is neither `[high-risk]` nor `[irreversible]` → confirmed on evidence: ledger `done`, review `evidence @<sha>`, one message `REVIEW … passed @<sha> (evidence; milestone review at the end)` + `NEXT`. Otherwise start the review (below), ledger `review: running`. |
 | review result: passed | Pass only if the review rules below are met (fresh full review after behaviour-changing fixes; second reviewer for `[high-risk]`). Else start the missing review. |
 | review passed, goal ungated | Ledger → `done`. One message: `REVIEW … passed @<sha>` + `NEXT` (or the last-goal row). |
 | review passed, goal gated | Message `REVIEW … passed @<sha>`; child sets `waiting-gate`. Queue the gate question at once. |
@@ -78,18 +80,24 @@ If the previous tick is still in progress, skip; the next trigger picks it up.
 | lease queue head due in ≤15 min | `LEASE-SOON <r> est <time>` to it, once. |
 | idle mid-goal | From op `events`: `GUIDE` if it's stuck, else a one-line nudge with the next step. |
 | idle, prep done, waiting | Parked — fine. Move that child's pending question/review to the front. |
-| last goal `done`, milestone next in merge order | Milestone → `goals-complete`. Merge readiness (`references/gates.md` §4): gaps → `MERGE-BASE` / start the merge review / `LEASE` + `CHECK`. Backlog waits until after the merge. |
-| last goal `done`, not next in merge order, approved backlog left | `NEXT` the first backlog goal it can start now (milestone stays `active`); when its turn to merge comes, it finishes the current backlog goal, then readiness. |
-| last goal `done`, not next, no backlog | `DONE` (stand by). Milestone → `goals-complete`; readiness runs when it is next in merge order. |
+| last goal `done` | Start the milestone review (cadence `milestone`) or the merge review (cadence `goal`) now, whatever the merge order (below); the child does backlog goals or stands by meanwhile. Findings → `REVIEW M<n> findings`, the child fixes and sets `review`, the loop repeats without asking. |
+| milestone review passed, next in merge order | Milestone → `goals-complete`. Run-branch merge (`references/gates.md` §4a), no card: suite slot, merge, focused tests on the result. Merged → `merged`, op `complete`, Digest line; backlog waits until after the merge. |
+| milestone review running or passed, not next in merge order, approved backlog left | `NEXT` the first backlog goal it can start now (milestone stays `active`); when its turn to merge comes, it finishes the current backlog goal, a delta review covers it, then §4a. |
+| milestone review passed, not next, no backlog | `DONE` (stand by). Milestone → `goals-complete`; §4a runs when it is next in merge order. |
 | `[irreversible]` goal confirmed | Queue the dry-run approval (the plan's D-step, `references/gates.md` §3). |
-| §4 holds, only the user's yes missing | Milestone → `merge-ready`: banner mention, alert, merge card at the top of the queue behind real blockers (`references/gates.md` §4). After merge → `merged`, `closed` (op `complete`); the next milestone in merge order starts readiness. "hold" → `on-hold`, not flagged again until the user says so. |
+| every milestone merged into the run branch | Run → `integrating`. Start the integration child in the integration worktree, `LEASE` + `CHECK run @<sha>` (Phase 5). |
+| integration check passed | Cleanup steps 1–3 (`references/standing-rules.md` §3); push the run branch and open its PR if the project wants one; external PR reviewers' comments → goals for the integration child; then `references/gates.md` §4b. Failed → a new goal in the owning milestone (restart its child in a new worktree from its branch if it was closed) or for the integration child if the failure is in the seam. |
+| §4b holds, only the user's yes missing | Run → `merge-ready`: banner mention, alert, merge card at the top of the queue behind real blockers. After merge → `closed`; confirm the trigger named on the card fired. "hold" → `on-hold`, not flagged again until the user says so. |
 | STATUS `goals:` ≠ PLAN | `PLAN` message. |
+| new STATUS `found:` line | In scope → a new goal in that milestone (plan revision, `PLAN` message; no question unless it changes scope). Out of scope → REGISTER "Deferred" plus a ticket if board edits are granted; Digest line. Never grows the run silently. |
 | working normally | Nothing. Don't interrupt. |
 
 A goal is **done** in the ledger only when the orchestrator's own records agree:
-evidence verified, `REVIEW passed` bound to the current head SHA, and the gate approval
-in the answers log if gated. If the head moves after a pass (rework, `MERGE-BASE`),
-re-review the delta before confirming.
+evidence verified (and the plan note approved), `REVIEW passed` bound to the current
+head SHA when the goal is reviewed on its own (cadence `goal`, `[high-risk]`,
+`[irreversible]`), and the gate approval in the answers log if gated. Under cadence
+`milestone` the milestone review covers it before the run-branch merge. If the head
+moves after a pass (rework, `MERGE-BASE`), re-review the delta before confirming.
 
 ## Blocker protocol (only the blocked milestone waits; the user always sees it)
 
@@ -101,8 +109,10 @@ of the run keeps going.
 errored and doesn't recover after one nudge; a goal failing its third review round; a
 `GATE` rejection that changes scope; a failed merge or integration check; live prod
 state that differs from what the orchestrator recorded. Normal waits (lease queue,
-review in progress, gate question pending) are not blockers. A merge-ready milestone
-is shown in the banner but queued like a question (`references/gates.md` §4).
+review in progress, gate question pending) are not blockers. A merge-ready run is
+shown in the banner but queued like a question (`references/gates.md` §4b). Things
+the orchestrator can do itself (merging into the run branch, starting a child,
+restarting one, reading a log or a database) are never blockers and never cards.
 
 1. **Hold only the blocked milestone.** It already waits (`meanwhile: STOPPED` or only
    same-goal steps). Other milestones keep working. If another milestone would build on
@@ -171,8 +181,21 @@ How the options are usually shaped, by blocker class:
 | prod state changed | Keep the live state (update the record) · the user says what it should be. Never "put it back" on your own. |
 | approval / product / other | The decision itself, with the orchestrator's recommendation. |
 
-## Reviews (every goal, holistic)
-**When a goal passes.** Reviews that look only at the delta after fixes keep missing
+## Reviews (holistic; per milestone by default)
+**Cadence** (RUN.md `review cadence`, default `milestone`):
+- `milestone`: goals are confirmed on their approved plan note (the `principal` role
+  approves the architecture) and verified evidence. One holistic review per milestone,
+  when its last goal is done, on the whole milestone diff `<milestone base sha>..<head>`; it is
+  also the merge review (`references/gates.md` §4a). `[high-risk]` and
+  `[irreversible]` goals are still reviewed one by one.
+- `goal`: every goal is reviewed when it completes, plus a merge review per milestone.
+
+**The loop runs on its own.** Findings → `REVIEW … findings` to the child; when it sets
+`review` again, the re-review starts without asking anyone, until it passes. Nits are
+fixed in the same round and never start another round by themselves. A fix that only
+changes wording (comments, strings, docs) needs no re-review.
+
+**When a review passes.** Reviews that look only at the delta after fixes keep missing
 problems, so:
 - Round 2+ is a delta review (the delta plus the earlier findings), except the first
   round whose fixes touch non-test code: that round is a **fresh full review** instead
@@ -181,8 +204,8 @@ problems, so:
 - `[high-risk]` goals: round 1 has two independent reviewers, each on the whole diff,
   neither seeing the other's report; both must pass or their findings merge into one
   list. Later rounds have one reviewer.
-- Before the merge card, one **merge review** of the whole milestone
-  (`references/gates.md` §4).
+- Before the run branch's merge card, one **integration review** of the contract
+  seams (`references/gates.md` §4b).
 
 Use `references/goal-review-prompt.md` with RUN.md's `review` role: op `subagent`
 in the background on this platform, or a read-only CLI run when `review` names another
@@ -221,11 +244,13 @@ GUIDE M<n>.g<k>-<seq>: <approach, files, steps, contract, fake>
 UNBLOCK M<n>.g<k>-<seq>: <answer, incl. updated contract text if any>
 PREP M<n>.g<k+1>: <specific prep task> — no product code, no RED run, no commits
 REVIEW M<n>.g<k>: passed @<sha> | findings — <blockers + should-fixes>
+REVIEW M<n>: passed @<sha> | findings — <…>   (milestone review: the whole milestone)
 GATE M<n>.g<k>: approved | rejected — "<user's words>"
 DONE M<n>: all goals confirmed — stand by for merge; no further work
 LEASE <resource>: granted | revoked — stop at the next safe point and mark released
 LEASE-SOON <resource> est <time>: prepare (build, steps) so you can start the moment it's granted
-CHECK M<n> @<sha>: run the real-system check on this exact head (lease granted separately); save merge-check-<sha7>.txt
+CHECK run @<sha>: (integration child) run the integration and real-system check on this exact run-branch head (leases granted separately); save merge-check-<sha7>.txt
+CHECK M<n> @<sha>: same for one milestone head — only when the project config asks for per-milestone real-system checks
 MERGE-BASE <repo> <sha>: merge at your next goal boundary, rerun focused tests
 PLAN v<N> M<n>: goals now <id: title list>; changed: <what>
 STATUS? <specific question> — answer in STATUS reply:
@@ -251,12 +276,16 @@ for any goal-list mismatch; note corrections in REGISTER.
 - Write a report per child event, a section per milestone, or more than one card in a
   message; echo a child's or reviewer's report into the chat (`references/chat-ux.md`).
 - Message a child that is working normally without a reason from the table.
-- Implement milestone code, run a child's full suite, or merge/deploy without a yes.
+- Implement milestone code, run a child's full suite, or merge into the base or deploy
+  without a yes.
+- Ask the user for a routine step (`references/standing-rules.md` §1) or for anything
+  `DECISIONS.md` already answers.
 - Change anything in prod without `references/gates.md` §1 (policy, live read, compare,
   one approved step); run a multi-step prod script.
 - Do an action a permission check stopped in a child, or ask another session to.
 - Decide on a child's diagnosis without checking it.
-- Show a merge card before `references/gates.md` §4 holds.
+- Merge a milestone into the run branch before §4a holds, or show the run's merge card
+  before §4b holds.
 - Apply an `ANSWERS.md` entry to a card that is no longer open, or beyond what its
   card asked.
 - Show a blocker or question card without writing `cards/<id>.md`.
